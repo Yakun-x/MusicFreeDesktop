@@ -1,0 +1,142 @@
+name: Source migration · Desktop tests
+run-name: 歌单换源 · 桌面端 · ${{ github.ref_name }}
+
+on:
+    push:
+        branches: [feature/permanent-source-migration]
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: source-migration-${{ github.ref }}
+    cancel-in-progress: true
+
+env:
+    HUSKY: '0'
+
+jobs:
+    checks:
+        if: github.ref == 'refs/heads/feature/permanent-source-migration'
+        runs-on: ubuntu-24.04
+        timeout-minutes: 25
+        outputs:
+            migration: ${{ steps.scope.outputs.migration }}
+        steps:
+            - uses: actions/checkout@v5
+              with:
+                  persist-credentials: false
+            - uses: pnpm/action-setup@v5
+              with:
+                  version: 9
+            - uses: actions/setup-node@v5
+              with:
+                  node-version: 22
+                  cache: pnpm
+            - run: pnpm install --frozen-lockfile
+            - id: scope
+              run: |
+                  if test -f src/common/sourceMigration.ts; then
+                    echo "migration=true" >> "$GITHUB_OUTPUT"
+                  fi
+            - name: TypeScript
+              run: pnpm exec tsc --noEmit
+            - name: ESLint
+              if: ${{ !cancelled() }}
+              run: pnpm lint
+            - name: Unit tests
+              if: ${{ !cancelled() }}
+              run: pnpm test
+
+    package:
+        needs: checks
+        if: needs.checks.outputs.migration == 'true'
+        name: Test package · ${{ matrix.target }}
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - { runner: windows-latest, target: win32-x64 }
+                    - { runner: windows-latest, target: win32-x64-legacy, legacy: true }
+                    - { runner: macos-latest, target: darwin-arm64 }
+                    - { runner: macos-15-intel, target: darwin-x64 }
+                    - { runner: macos-15-intel, target: darwin-x64-legacy, legacy: true }
+                    - { runner: ubuntu-24.04, target: linux-x64 }
+                    - { runner: ubuntu-24.04-arm, target: linux-arm64 }
+        runs-on: ${{ matrix.runner }}
+        timeout-minutes: 45
+        defaults:
+            run:
+                shell: bash
+        steps:
+            - uses: actions/checkout@v5
+              with:
+                  persist-credentials: false
+            - uses: pnpm/action-setup@v5
+              with:
+                  version: 9
+            - uses: actions/setup-node@v5
+              with:
+                  node-version: 22
+                  cache: pnpm
+            - if: runner.os == 'macOS'
+              run: python3 -m pip install setuptools
+            - name: Configure legacy Electron
+              if: matrix.legacy
+              run: |
+                  npm pkg set 'devDependencies.electron=^22.3.27' 'dependencies.better-sqlite3=12.11.1'
+                  git ls-files -z '*.win7.ts' | while IFS= read -r -d '' file; do
+                    cp "$file" "${file%.win7.ts}.ts"
+                  done
+            - if: matrix.legacy
+              run: pnpm install --no-frozen-lockfile
+            - if: ${{ !matrix.legacy }}
+              run: pnpm install --frozen-lockfile
+            - name: Isolate the test app and its profile
+              run: |
+                  npm pkg set productName=MusicFreeMigrationTest
+                  node <<'NODE'
+                  const fs = require('node:fs');
+                  const path = 'forge.config.ts';
+                  const original = fs.readFileSync(path, 'utf8');
+                  const updated = original
+                    .replace("appBundleId: 'fun.upup.musicfree'", "appBundleId: 'fun.upup.musicfree.migrationtest'")
+                    .replace("schemes: ['musicfree']", "schemes: ['musicfreemigrationtest']");
+                  if (!updated.includes("appBundleId: 'fun.upup.musicfree.migrationtest'")) throw Error('Unexpected bundle ID');
+                  fs.writeFileSync(path, updated);
+                  NODE
+            - run: pnpm run package
+            - name: Archive the test app
+              env:
+                  TARGET: ${{ matrix.target }}
+              run: |
+                  set -euo pipefail
+                  name="MusicFreeMigrationTest-$TARGET"
+                  appdir="out/MusicFreeMigrationTest-${TARGET%-legacy}"
+                  test -d "$appdir"
+                  mkdir artifacts
+                  case "$RUNNER_OS" in
+                    Windows)
+                      test -s "$appdir/MusicFree.exe"
+                      mkdir "$appdir/portable"
+                      touch "$appdir/portable/.portable"
+                      7z a -tzip -mx=3 "artifacts/$name.zip" "$appdir/*"
+                      ;;
+                    macOS)
+                      app="$appdir/MusicFreeMigrationTest.app"
+                      codesign --verify --deep --strict "$app"
+                      ditto -c -k --sequesterRsrc --keepParent "$app" "artifacts/$name.zip"
+                      ;;
+                    Linux)
+                      test -x "$appdir/MusicFree"
+                      tar -C out -czf "artifacts/$name.tar.gz" "$(basename "$appdir")"
+                      ;;
+                  esac
+            - uses: actions/upload-artifact@v6
+              with:
+                  name: MusicFreeMigrationTest-${{ matrix.target }}
+                  path: artifacts/*
+                  retention-days: 7
+                  if-no-files-found: error
+                  compression-level: 0
