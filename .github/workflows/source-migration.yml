@@ -4,6 +4,7 @@ run-name: 歌单换源 · 桌面端 · ${{ github.ref_name }}
 on:
     push:
         branches: [feature/permanent-source-migration]
+        paths-ignore: ['.github/workflows/source-migration.yml']
     workflow_dispatch:
 
 permissions:
@@ -146,6 +147,11 @@ jobs:
                   npm install --prefix "$RUNNER_TEMP/driver" --ignore-scripts --no-audit --no-fund playwright-core@1.58.2
                   sudo apt-get update -qq
                   sudo apt-get install -y xvfb xauth fonts-noto-cjk libasound2t64 libgtk-3-0t64 libnss3 libgbm1
+                  # Only the CI copy needs the Linux sandbox helper installed. The archive is already sealed.
+                  helper="out/MusicFreeMigrationTest-linux-x64/chrome-sandbox"
+                  test -f "$helper" && test ! -L "$helper"
+                  sudo chown root:root "$helper"
+                  sudo chmod 4755 "$helper"
                   export NODE_PATH="$RUNNER_TEMP/driver/node_modules"
                   xvfb-run -a node scripts/test/source-migration-ui.cjs out/MusicFreeMigrationTest-linux-x64/MusicFree
             - uses: actions/upload-artifact@v6
