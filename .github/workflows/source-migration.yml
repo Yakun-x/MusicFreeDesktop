@@ -4,7 +4,6 @@ run-name: 歌单换源 · 桌面端 · ${{ github.ref_name }}
 on:
     push:
         branches: [feature/permanent-source-migration]
-        paths-ignore: ['.github/workflows/source-migration.yml']
     workflow_dispatch:
 
 permissions:
@@ -82,7 +81,12 @@ jobs:
                   node-version: 22
                   cache: pnpm
             - if: runner.os == 'macOS'
-              run: python3 -m pip install setuptools
+              name: Prepare isolated Python for node-gyp
+              run: |
+                  python3 -m venv "$RUNNER_TEMP/node-gyp-env"
+                  "$RUNNER_TEMP/node-gyp-env/bin/python" -m pip install setuptools
+                  echo "$RUNNER_TEMP/node-gyp-env/bin" >> "$GITHUB_PATH"
+                  echo "PYTHON=$RUNNER_TEMP/node-gyp-env/bin/python" >> "$GITHUB_ENV"
             - name: Configure legacy Electron
               if: matrix.legacy
               run: |
