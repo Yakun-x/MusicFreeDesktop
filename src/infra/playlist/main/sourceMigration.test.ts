@@ -155,8 +155,11 @@ describe('歌单来源迁移', () => {
         assert.deepEqual(dump(), before);
         assert.equal(saved, 0);
         assert.equal(invoke({ ...plan, changes: [b] }).status, 'saved');
-        const old = db.prepare("SELECT count(*) FROM sheet_music_relation WHERE platform='removed' AND music_id='a'");
-        assert.equal(old.pluck().get(), 3);
+        const old = db.prepare(
+            "SELECT sheet_id FROM sheet_music_relation WHERE platform='removed' AND music_id='a' ORDER BY sheet_id",
+        );
+        // 跳过的原曲仍在两张已选歌单、未选歌单和独立的播放队列中。
+        assert.deepEqual(old.pluck().all(), ['__play_queue__', 'favorite', 'second', 'untouched']);
     });
 
     it('展示列一致也复核完整记录，拒绝版本冲突、身份不符或损坏的 raw', () => {
