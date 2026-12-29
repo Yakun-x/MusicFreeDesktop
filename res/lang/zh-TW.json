@@ -623,6 +623,8 @@
         "skip_match": "暫時略過，可手動選擇",
         "review": "核對",
         "duplicate": "多首歌曲選取了相同目標，請改選或略過。",
+        "version_conflict": "已排除與本機記錄不符的版本，可改選、重新搜尋或保留原曲。",
+        "version_changed": "核對後發現版本衝突，本次未變更歌單。其他選擇已保留。",
         "auto_pause": "連續五首沒有結果，已暫停。可繼續比對或返回更換外掛。",
         "target_changed": "目標外掛已變更，請返回重新選擇。",
         "progress": "已比對 {{done}} / {{total}} 首",

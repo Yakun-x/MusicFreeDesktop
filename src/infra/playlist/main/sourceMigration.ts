@@ -4,6 +4,7 @@ import type Database from 'better-sqlite3';
 import { LOCAL_PLUGIN_NAME } from '@common/constant';
 import { compositeKey } from '@common/mediaKey';
 import { musicItemArtwork, musicItemRaw } from '@common/musicItemToSlim';
+import { sourceConflict, validSourceCandidate } from '@common/sourceMigration';
 import { IPC, MAX_MUSIC_PER_PLAYLIST } from '../common/constant';
 import {
     sourceSummary,
@@ -55,28 +56,33 @@ function readSheets(db: Database.Database, ids: string[]): SourceSnapshot {
     return { tracks: [...tracks.values()], revision: hash.digest('hex') };
 }
 
+type StoredTarget = IMusic.IMusicItemBase & { raw: string | null };
+
+function readTarget(q: IPlaylistQueries, item: IMusic.IMusicItemBase) {
+    requireValid(validSourceCandidate(item) && validKey(item.id) && !item.$slim);
+    return q.getMusicItemRow.get(item.platform, item.id) as StoredTarget | undefined;
+}
+
+/** 全库共用目标记录。列表展示列和播放使用的完整数据都要与本次候选相符。 */
+function conflictsWithStored(item: IMusic.IMusicItemBase, existing?: StoredTarget): boolean {
+    if (!existing) return false;
+    if (sourceConflict(existing, item)) return true;
+    if (!existing.raw) return false;
+    try {
+        const prior = JSON.parse(existing.raw);
+        return prior?.platform !== item.platform || String(prior.id) !== item.id ||
+            sourceConflict(prior, item) || sourceConflict(prior, existing);
+    } catch {
+        return true;
+    }
+}
+
 /** 目标可能已在其他歌单，不能用一次搜索覆盖原有资料。 */
-function storeTarget(q: IPlaylistQueries, item: IMusic.IMusicItem) {
+function storeTarget(q: IPlaylistQueries, item: IMusic.IMusicItem, existing?: StoredTarget) {
+    if (existing?.raw) return;
     const { platform, id, title, artist, album, duration } = item;
-    requireValid(validKey(id) && validKey(title) && !item.$slim);
-    requireValid(artist == null || typeof artist === 'string');
-    requireValid(album == null || typeof album === 'string');
-    requireValid(duration == null || (Number.isFinite(duration) && duration >= 0));
-    const existing = q.getMusicItemRow.get(platform, id) as
-        | (IMusic.IMusicItemBase & { raw: string | null })
-        | undefined;
     const raw = musicItemRaw(item);
     requireValid(raw);
-    if (existing) {
-        const norm = (s: string) => s.normalize('NFKC').toLowerCase().trim();
-        requireValid(!existing.title || norm(existing.title) === norm(title));
-        requireValid(!existing.artist || !artist || norm(existing.artist) === norm(artist));
-        if (existing.raw) {
-            const prior = JSON.parse(existing.raw);
-            requireValid(prior?.platform === platform && String(prior.id) === id);
-            return;
-        }
-    }
     q.upsertMusicItem.run({
         platform,
         id,
@@ -108,16 +114,24 @@ function updateSheets(
     }
     const summary = sourceSummary(snapshot.tracks, source, target, changes);
     requireValid(!summary.duplicate.size && summary.merges === plan.merges);
+    // 预览后其他歌单仍可能写入相同目标。先复核所有版本，冲突时整批未写入。
+    const conflicts: string[] = [];
+    const plans = changes.map(({ id, item }) => {
+        const track = originals.get(id);
+        requireValid(track && item?.platform === target);
+        originals.delete(id);
+        const stored = readTarget(q, item);
+        if (conflictsWithStored(item, stored)) conflicts.push(item.id);
+        return { id, item, track, stored };
+    });
+    if (conflicts.length) return { status: 'conflict', conflicts };
     const move = db.prepare(`
         UPDATE sheet_music_relation SET platform=?, music_id=?
         WHERE sheet_id=? AND platform=? AND music_id=?
     `);
     let updated = 0;
-    for (const { id, item } of changes) {
-        const track = originals.get(id);
-        requireValid(track && item?.platform === target);
-        originals.delete(id);
-        storeTarget(q, item);
+    for (const { id, item, track, stored } of plans) {
+        storeTarget(q, item, stored);
         for (const sheetId of track.sheets) {
             // 原地修改两列，保留 sort_order、added_at 及未选歌单中的旧记录。
             const result = existing.get(item.id)?.has(sheetId)
@@ -140,6 +154,14 @@ export function registerSourceMigration(
         try {
             const db = database.getDatabase();
             const run = db.transaction((): SourceResult => {
+                if (request.type === 'check') {
+                    const { items } = request;
+                    requireValid(Array.isArray(items) && items.length <= 10);
+                    const conflicts = items
+                        .filter(item => conflictsWithStored(item, readTarget(queries, item)))
+                        .map(item => item.id);
+                    return { status: 'checked', conflicts };
+                }
                 const snapshot = readSheets(db, request.sheetIds);
                 if (request.type === 'read') return { status: 'ready', snapshot };
                 requireValid(request.type === 'apply');

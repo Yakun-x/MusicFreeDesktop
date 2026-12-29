@@ -623,6 +623,8 @@
         "skip_match": "暂时跳过，可手动选择",
         "review": "核对",
         "duplicate": "多首歌曲选中了同一目标，请改选或跳过。",
+        "version_conflict": "已排除与本地记录不符的版本，可改选、重搜或保留原曲。",
+        "version_changed": "核对后发现版本冲突，本次未更改歌单。其他选择已保留。",
         "auto_pause": "连续五首没有结果，已暂停。可以继续匹配或返回更换插件。",
         "target_changed": "目标插件已变化，请返回重新选择。",
         "progress": "已匹配 {{done}} / {{total}} 首",

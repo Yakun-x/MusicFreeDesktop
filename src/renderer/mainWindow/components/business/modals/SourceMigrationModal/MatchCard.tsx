@@ -16,11 +16,12 @@ interface MatchCardProps {
     row?: MatchRow;
     duplicate: boolean;
     busy: boolean;
+    searching: boolean;
     onChoose(item: IMusic.IMusicItem | null): void;
     onSearch(term: string): void;
 }
 
-export default function MatchCard({ track, row, duplicate, busy, onChoose, onSearch }: MatchCardProps) {
+export default function MatchCard({ track, row, duplicate, busy, searching, onChoose, onSearch }: MatchCardProps) {
     const { t } = useTranslation();
     const [expanded, setExpanded] = useState(false);
     const [term, setTerm] = useState([track.title, track.artist].filter(Boolean).join(' '));
@@ -64,6 +65,11 @@ export default function MatchCard({ track, row, duplicate, busy, onChoose, onSea
                     <TriangleAlert size={14} /> {t('migration.duplicate')}
                 </div>
             )}
+            {row?.versionConflict && !selected && (
+                <div className="source-migration__warning">
+                    <TriangleAlert size={14} /> {t('migration.version_conflict')}
+                </div>
+            )}
             {expanded && (
                 <div className="source-migration__options">
                     <div className="source-migration__detail">{original}</div>
@@ -75,13 +81,14 @@ export default function MatchCard({ track, row, duplicate, busy, onChoose, onSea
                             icon={selected === candidate ? <Check size={14} /> : undefined}
                             className="source-migration__choice"
                             aria-pressed={selected === candidate}
+                            disabled={searching}
                             onClick={() => choose(candidate)}
                         >
                             {describe(candidate)}
                         </Button>
                     ))}
                     {selected && (
-                        <Button size="sm" variant="ghost" onClick={() => choose(null)}>
+                        <Button size="sm" variant="ghost" disabled={searching} onClick={() => choose(null)}>
                             {t('migration.skip')}
                         </Button>
                     )}

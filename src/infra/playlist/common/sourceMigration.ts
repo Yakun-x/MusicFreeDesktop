@@ -30,9 +30,13 @@ export interface SourcePlan {
     merges: number;
 }
 
-export type SourceRequest = { type: 'read'; sheetIds: string[] } | SourcePlan;
+export type SourceRequest =
+    | { type: 'read'; sheetIds: string[] }
+    | { type: 'check'; items: IMusic.IMusicItemBase[] }
+    | SourcePlan;
 export type SourceResult =
     | { status: 'ready'; snapshot: SourceSnapshot }
+    | { status: 'checked' | 'conflict'; conflicts: string[] }
     | { status: 'saved'; updated: number; merged: number }
     | { status: 'stale' | 'invalid' | 'failed' };
 

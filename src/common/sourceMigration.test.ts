@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { matchSources } from './sourceMigration';
+import { matchSources, sourceConflict } from './sourceMigration';
 
 const original = {
     platform: 'old',
@@ -19,6 +19,23 @@ const target = {
     duration: 207,
     extra: { mediaKey: 'simulated' },
 };
+
+test('已有记录和新候选的已知专辑、时长不同则阻止合并', () => {
+    const live = { ...target, album: '现场' };
+    const cut = { ...target, duration: 150 };
+    assert.equal(sourceConflict(original, target), false);
+    assert.equal(sourceConflict(original, live), true);
+    assert.equal(sourceConflict(original, cut), true);
+});
+
+test('忽略非法编号及异常时长，避免写入不可解析的曲目', () => {
+    const hits = ['true', '[object Object]', 'x\u0000y', 'null'].map(id => ({
+        ...target,
+        id,
+    }));
+    hits.push({ ...target, duration: -1 });
+    assert.equal(matchSources(original, hits, 'new').candidates.length, 0);
+});
 
 test('只在信息充分且唯一时预选，并保留目标插件的字段', () => {
     const result = matchSources(original, [target, { ...target }], 'new');

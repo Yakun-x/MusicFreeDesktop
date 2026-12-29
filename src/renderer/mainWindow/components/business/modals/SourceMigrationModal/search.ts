@@ -5,6 +5,19 @@ export interface MatchRow {
     candidates: IMusic.IMusicItem[];
     selected: IMusic.IMusicItem | null;
     failed?: boolean;
+    versionConflict?: boolean;
+}
+
+/** 只排除与库中记录不符的版本，不把排除后的次选结果自动升级为预选。 */
+export function excludeConflicts(row: MatchRow, ids: ReadonlySet<string>): MatchRow {
+    const candidates = row.candidates.filter(item => !ids.has(item.id));
+    if (candidates.length === row.candidates.length) return row;
+    return {
+        ...row,
+        candidates,
+        selected: row.selected && ids.has(row.selected.id) ? null : row.selected,
+        versionConflict: true,
+    };
 }
 
 interface Batch {
@@ -13,6 +26,7 @@ interface Batch {
     target: string;
     signal: AbortSignal;
     query: (text: string) => Promise<IMusic.IMusicItem[]>;
+    check?: (items: IMusic.IMusicItem[]) => Promise<string[]>;
     onRow: (id: string, row: MatchRow) => void;
     delay?: number;
 }
@@ -38,6 +52,10 @@ export async function searchBatch(batch: Batch): Promise<'done' | 'paused' | 'ca
             }
             if (signal.aborted) return 'cancelled';
             row = matchSources(track, items, target);
+            if (row.candidates.length && batch.check) {
+                const conflicts = await batch.check(row.candidates);
+                if (conflicts.length) row = excludeConflicts(row, new Set(conflicts));
+            }
         } catch {
             row = { candidates: [], selected: null, failed: true };
         }

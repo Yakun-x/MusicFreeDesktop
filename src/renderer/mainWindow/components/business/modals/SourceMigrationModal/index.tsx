@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, Check, CircleAlert, Pause, Play, RotateCw } from 'lucide-react';
 import { LOCAL_PLUGIN_NAME } from '@common/constant';
+import { validSourceCandidate } from '@common/sourceMigration';
 import { DEFAULT_FAVORITE_PLAYLIST_ID } from '@infra/playlist/common/constant';
 import {
     sourceSummary,
@@ -18,7 +19,7 @@ import { Button } from '@renderer/mainWindow/components/ui/Button';
 import { CheckboxGroup } from '@renderer/mainWindow/components/ui/CheckboxGroup';
 import { ProgressBar } from '@renderer/mainWindow/components/ui/ProgressBar';
 import { showToast } from '@renderer/mainWindow/components/ui/Toast';
-import { searchBatch, type MatchRow } from './search';
+import { excludeConflicts, searchBatch, type MatchRow } from './search';
 import MatchCard from './MatchCard';
 import './index.scss';
 
@@ -53,7 +54,8 @@ export default function SourceMigrationModal({ sheetId, close }: Props) {
     const [rows, setRows] = useState(new Map<string, MatchRow>());
     const [page, setPage] = useState(0);
     const [unresolvedOnly, setUnresolvedOnly] = useState(false);
-    const [running, setRunning] = useState(false);
+    const [searching, setSearching] = useState<{ singleId?: string } | null>(null);
+    const running = !!searching;
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
     const [reload, setReload] = useState(0);
@@ -115,7 +117,7 @@ export default function SourceMigrationModal({ sheetId, close }: Props) {
     function stop() {
         task.current?.abort();
         task.current = null;
-        setRunning(false);
+        setSearching(null);
     }
 
     function dismiss() {
@@ -142,7 +144,7 @@ export default function SourceMigrationModal({ sheetId, close }: Props) {
         if (!tracks.length || task.current || !plugin) return;
         const controller = new AbortController();
         task.current = controller;
-        setRunning(true);
+        setSearching({ singleId: term ? tracks[0].id : undefined });
         setPhase('review');
         setError('');
         try {
@@ -154,12 +156,16 @@ export default function SourceMigrationModal({ sheetId, close }: Props) {
                         hash: plugin.hash, method: 'search', args: [text.slice(0, 160), 1, 'music'],
                     });
                     const items = Array.isArray(result?.data) ? result.data : [];
-                    return (items as IMusic.IMusicItem[]).filter((item) =>
-                        item && typeof item.title === 'string' &&
-                        (item.artist == null || typeof item.artist === 'string') &&
-                        (item.album == null || typeof item.album === 'string') &&
-                        (item.duration == null || Number.isFinite(item.duration)),
-                    );
+                    return (items as IMusic.IMusicItem[]).filter(validSourceCandidate);
+                },
+                async check(candidates) {
+                    const result = await migrateSource({
+                        type: 'check',
+                        items: candidates.map(({ platform, id, title, artist, album, duration }) =>
+                            ({ platform, id, title, artist, album, duration })),
+                    });
+                    if (result.status !== 'checked') throw new Error();
+                    return result.conflicts;
                 },
             });
             if (outcome === 'paused' && !controller.signal.aborted) setError('migration.auto_pause');
@@ -182,6 +188,17 @@ export default function SourceMigrationModal({ sheetId, close }: Props) {
             if (result.status === 'saved') {
                 showToast(t('migration.source_saved', { count: changes.length }), { type: 'success' });
                 close();
+            } else if (result.status === 'conflict') {
+                const conflicts = new Set(result.conflicts);
+                setRows(previous => {
+                    const next = new Map(previous);
+                    for (const [id, row] of previous) next.set(id, excludeConflicts(row, conflicts));
+                    return next;
+                });
+                setPage(0);
+                setUnresolvedOnly(true);
+                setPhase('review');
+                setError('migration.version_changed');
             } else {
                 setError(result.status === 'stale' ? 'migration.stale' : 'migration.write_failed');
             }
@@ -344,6 +361,7 @@ export default function SourceMigrationModal({ sheetId, close }: Props) {
                                     row={row}
                                     duplicate={!!row?.selected && summary.duplicate.has(row.selected.id)}
                                     busy={running || !plugin}
+                                    searching={searching?.singleId === track.id}
                                     onChoose={(item) => update(track.id, { ...row, selected: item })}
                                     onSearch={(term) => search([track], term)}
                                 />

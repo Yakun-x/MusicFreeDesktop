@@ -127,6 +127,67 @@ describe('歌单来源迁移', () => {
         assert.equal(saved, 0);
     });
 
+    it('目标已有不同专辑或时长时，预览排除该版本，提交不得删除原曲', () => {
+        const before = dump();
+        const [a, b] = plan.changes;
+        for (const fields of [{ album: '现场版' }, { duration: 103 }]) {
+            const item = { ...b.item, ...fields };
+            assert.deepEqual(invoke({ type: 'check', items: [a.item, item] }),
+                { status: 'checked', conflicts: ['two'] });
+            assert.deepEqual(invoke({ ...plan, changes: [a, { ...b, item }] }),
+                { status: 'conflict', conflicts: ['two'] });
+            assert.deepEqual(dump(), before);
+        }
+        assert.equal(saved, 0);
+    });
+
+    it('预览后未选歌单出现冲突目标时保留原曲，跳过该项可继续提交其余选择', () => {
+        const [a, b] = plan.changes;
+        const check = () => invoke({ type: 'check', items: [a.item, b.item] });
+        assert.deepEqual(check(), { status: 'checked', conflicts: [] });
+        db.exec(`
+            INSERT INTO music_items VALUES ('new','one','同名以外的歌','歌手','专辑',90,NULL,NULL);
+            INSERT INTO sheet_music_relation VALUES ('untouched','new','one',2,402);
+        `);
+        const before = dump();
+        assert.deepEqual(check(), { status: 'checked', conflicts: ['one'] });
+        assert.deepEqual(invoke(plan), { status: 'conflict', conflicts: ['one'] });
+        assert.deepEqual(dump(), before);
+        assert.equal(saved, 0);
+        assert.equal(invoke({ ...plan, changes: [b] }).status, 'saved');
+        const old = db.prepare("SELECT count(*) FROM sheet_music_relation WHERE platform='removed' AND music_id='a'");
+        assert.equal(old.pluck().get(), 3);
+    });
+
+    it('展示列一致也复核完整记录，拒绝版本冲突、身份不符或损坏的 raw', () => {
+        const item = plan.changes[1].item;
+        for (const raw of [
+            JSON.stringify({ ...item, album: '重录版' }),
+            JSON.stringify({ ...item, id: 'other' }),
+            '{invalid',
+        ]) {
+            db.prepare("UPDATE music_items SET raw=? WHERE platform='new' AND id='two'").run(raw);
+            const before = dump();
+            assert.deepEqual(invoke({ type: 'check', items: [item] }),
+                { status: 'checked', conflicts: ['two'] });
+            assert.deepEqual(invoke(plan), { status: 'conflict', conflicts: ['two'] });
+            assert.deepEqual(dump(), before);
+        }
+        assert.equal(saved, 0);
+    });
+
+    it('无效插件条目不能绕过预览校验写入数据库', () => {
+        const [a, b] = plan.changes;
+        const before = dump();
+        for (const fields of [{ id: '[object Object]' }, { duration: -1 }, { id: 'false' }]) {
+            const item = { ...a.item, ...fields };
+            assert.equal(invoke({ type: 'check', items: [item] }).status, 'invalid');
+            assert.equal(invoke({ ...plan, changes: [{ ...a, item }, b] }).status, 'invalid');
+            assert.deepEqual(dump(), before);
+        }
+        assert.equal(saved, 0);
+    });
+
     it('拒绝系统歌单、重复歌单和未知歌单', () => {
         for (const ids of [['__play_queue__'], ['favorite','favorite'], ['missing'], []]) {
             assert.equal(read(ids).status, 'invalid');

@@ -36,8 +36,10 @@ function known(value: string): boolean {
 function describe(track: Description) {
     const title = normalize(track.title);
     const album = normalize(track.album);
-    const names = normalize(track.artist).split(/\s*[,、;|/]\s*/);
-    const artist = names.every(known) ? names.sort().join('\n') : '';
+    const label = normalize(track.artist);
+    const names = label.split(/\s*[,、;|/]\s*/);
+    const artist =
+        known(label) && names.every(known) ? names.sort().join('\n') : '';
     const duration = track.duration;
     return {
         title,
@@ -57,7 +59,40 @@ function validId(id: unknown): boolean {
     return (
         typeof id === 'string' &&
         id.trim() !== '' &&
-        !/^(?:undefined|null|nan|infinity)$/i.test(id.trim())
+        !id.includes(String.fromCharCode(0)) &&
+        !/^(?:undefined|null|true|false|nan|-?infinity|\[object object\])$/i.test(
+            id.trim(),
+        )
+    );
+}
+
+function validSourceCandidate(item: Candidate): boolean {
+    return (
+        !!item &&
+        validId(item.id) &&
+        !!normalize(item.platform) &&
+        !item.platform.includes(String.fromCharCode(0)) &&
+        !!normalize(item.title) &&
+        !item.title?.includes(String.fromCharCode(0)) &&
+        (item.artist == null || typeof item.artist === 'string') &&
+        (item.album == null || typeof item.album === 'string') &&
+        (item.duration == null ||
+            (Number.isFinite(item.duration) && item.duration >= 0))
+    );
+}
+
+// 旧歌单与新搜索结果可能复用同一个 ID。缺字段时不作推断，已知版本不同时禁止合并。
+function sourceConflict(left: Description, right: Description): boolean {
+    const a = describe(left);
+    const b = describe(right);
+    const disagrees = (x: string, y: string) => known(x) && known(y) && x !== y;
+    return (
+        disagrees(a.title, b.title) ||
+        disagrees(a.artist, b.artist) ||
+        disagrees(a.album, b.album) ||
+        (a.duration !== null &&
+            b.duration !== null &&
+            Math.abs(a.duration - b.duration) > 2)
     );
 }
 
@@ -85,12 +120,7 @@ function matchSources<T extends Candidate>(
         return { candidates: [], selected: null };
     }
     for (const item of hits) {
-        if (
-            !item ||
-            item.platform !== targetPlatform ||
-            !validId(item.id) ||
-            !normalize(item.title)
-        ) {
+        if (!validSourceCandidate(item) || item.platform !== targetPlatform) {
             continue;
         }
         const next = describe(item);
@@ -141,4 +171,4 @@ function matchSources<T extends Candidate>(
     };
 }
 
-export { matchSources };
+export { matchSources, sourceConflict, validSourceCandidate };

@@ -624,6 +624,8 @@
         "skip_match": "Skipped. You can choose a match.",
         "review": "Review",
         "duplicate": "Multiple tracks share this match. Pick another or skip one.",
+        "version_conflict": "Versions that conflict with your library were excluded. Choose another, search again or keep the original.",
+        "version_changed": "A version conflict was found after review. No playlists changed. Your other choices are still selected.",
         "auto_pause": "Paused after five searches with no results. Resume or go back to change plugins.",
         "target_changed": "The target plugin changed. Go back and select it again.",
         "progress": "Checked {{done}} of {{total}} tracks",
