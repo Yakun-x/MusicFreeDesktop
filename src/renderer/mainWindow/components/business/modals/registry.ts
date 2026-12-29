@@ -17,6 +17,7 @@ import PluginSubscriptionModal from './PluginModal/PluginSubscriptionModal';
 import PluginSourceRedirectModal from './PluginModal/PluginSourceRedirectModal';
 import AddMusicToPlaylistModal from './AddMusicToPlaylistModal';
 import CreatePlaylistModal from './CreatePlaylistModal';
+import SourceMigrationModal from './SourceMigrationModal';
 import RenamePlaylistModal from './RenamePlaylistModal';
 import TextModal from './TextModal';
 import SearchLyricModal from './SearchLyricModal';
@@ -41,6 +42,7 @@ export const modalRegistry = {
     AddMusicToPlaylistModal: AddMusicToPlaylistModal,
     CreatePlaylistModal: CreatePlaylistModal,
     RenamePlaylistModal: RenamePlaylistModal,
+    SourceMigrationModal,
     TextModal,
     SearchLyricModal,
     ScanFolderModal,

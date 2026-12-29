@@ -13,6 +13,7 @@ import type {
     IAddMusicOptions,
 } from '@appTypes/infra/playlist';
 import { IPC, CONTEXT_BRIDGE_KEY, type IPlaylistEvent } from '../common/constant';
+import type { SourceRequest } from '../common/sourceMigration';
 import './legacyOrderFix';
 
 const mod = {
@@ -30,6 +31,7 @@ const mod = {
         ipcRenderer.invoke(IPC.SET_PLAYLIST_ORDER, orderedIds),
 
     // ─── 歌曲 ───
+    migrateSource: (request: SourceRequest) => ipcRenderer.invoke(IPC.MIGRATE_SOURCE, request),
     addMusic: (
         playlistId: string,
         musicItems: Array<IMusic.IMusicItem | IMusicItemSlim>,

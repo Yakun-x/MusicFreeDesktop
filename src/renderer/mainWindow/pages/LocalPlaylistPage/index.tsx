@@ -8,7 +8,7 @@ import {
 } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Heart, ListMusic, FolderPlus } from 'lucide-react';
+import { Heart, ListMusic, FolderPlus, ArrowRightLeft } from 'lucide-react';
 import { RequestStatus } from '@common/constant';
 import { isSameMedia } from '@common/mediaKey';
 import appConfig from '@infra/appConfig/renderer';
@@ -242,7 +242,22 @@ export default function LocalPlaylistPage() {
     return (
         <div className="p-local-sheet">
             {/* ── 页头 ── */}
-            <PlaylistHeader playlist={headerPlaylist} hideSourceBadge />
+            <PlaylistHeader
+                playlist={headerPlaylist}
+                hideSourceBadge
+                actions={
+                    playlistMeta?.type === 'user' && (
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            icon={<ArrowRightLeft size={14} />}
+                            onClick={() => showModal('SourceMigrationModal', { sheetId: id })}
+                        >
+                            {t('migration.source_title')}
+                        </Button>
+                    )
+                }
+            />
 
             {/* ── 工具栏（始终显示，避免切换歌单时闪烁） ── */}
             <div className="p-local-sheet__toolbar">

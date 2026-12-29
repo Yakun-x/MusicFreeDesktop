@@ -310,7 +310,7 @@ class PlaylistRenderer {
             this.events.emit('error', e);
         });
     }
-    /** 排在已入队的写入之后执行（仅供旧版顺序修正 legacyOrderFix 使用） */
+    /** 排在已入队的写入之后执行（旧版顺序修正和歌单换源使用） */
     public runAfterPendingWrites = <T>(task: () => Promise<T>) => this.mutationQueue.enqueue(task);
 
     // ─── 初始化 ───

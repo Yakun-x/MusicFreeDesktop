@@ -32,6 +32,7 @@ import {
 } from '../common/constant';
 import { createQueries, type IPlaylistQueries } from './queries';
 import { registerLegacyOrderFix } from './legacyOrderFix';
+import { registerSourceMigration } from './sourceMigration';
 import { registerPlaylistOrder } from './playlistOrder';
 import { musicItemArtwork, musicItemRaw, withShownArtwork } from '@common/musicItemToSlim';
 import { safeStringify, safeParse } from '@common/safeSerialize';
@@ -473,6 +474,7 @@ class PlaylistManager {
             },
         );
 
+        registerSourceMigration(this.db, this.queries, () => this.broadcastPlaylistEvent({ origin: 'internal' }));
         registerLegacyOrderFix(this.db, this.queries, (e) => this.broadcastPlaylistEvent(e));
         ipcMain.handle(
             IPC.GET_RAW_MUSIC_ITEM,

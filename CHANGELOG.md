@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### 新增
 
+- 支持批量更换本地歌单中的歌曲来源，确认前可逐首核对
 - 支持在音效设置里调高音量（[#780](https://github.com/maotoumao/MusicFree/discussions/780)）
 - 支持在 Windows 11 任务栏显示歌词和切歌（[#527](https://github.com/maotoumao/MusicFreeDesktop/issues/527)）
 
@@ -55,6 +56,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Added
 
+- Change sources for songs in local playlists in bulk and review matches before saving
 - You can now boost the volume in Sound Effects ([#780](https://github.com/maotoumao/MusicFree/discussions/780))
 - View lyrics and switch tracks from the Windows 11 taskbar ([#527](https://github.com/maotoumao/MusicFreeDesktop/issues/527))
 

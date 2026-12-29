@@ -44,6 +44,7 @@ export const IPC = {
     CLEAR_PLAYLIST: '@infra/playlist/clear-playlist',
 
     // ─── 歌曲操作 ───
+    MIGRATE_SOURCE: '@infra/playlist/migrate-source',
     ADD_MUSIC: '@infra/playlist/add-music',
     REMOVE_MUSIC: '@infra/playlist/remove-music',
     REMOVE_FROM_ALL_PLAYLISTS: '@infra/playlist/remove-from-all-playlists',
