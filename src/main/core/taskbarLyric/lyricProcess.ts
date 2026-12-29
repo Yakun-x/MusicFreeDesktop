@@ -69,8 +69,9 @@ class LyricProcess {
             this.onSpawn();
         });
         child.on('message', this.onEvent);
-        // 没人监听的话会在主进程里抛出来；重启由 exit 负责
-        child.on('error', (type, location) => {
+        // Electron 22 的 UtilityProcess 声明未包含 error 重载，沿用通用事件接口。
+        const events: NodeJS.EventEmitter = child;
+        events.on('error', (type: unknown, location?: unknown) => {
             logger.error('TaskbarLyric process error', type, location);
         });
         child.once('exit', (code) => {
