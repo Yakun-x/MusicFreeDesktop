@@ -2,7 +2,7 @@ interface Description {
     readonly title?: string;
     readonly artist?: string;
     readonly album?: string;
-    readonly duration?: number;
+    readonly duration?: number | null;
 }
 
 interface Candidate extends Description {
@@ -18,7 +18,7 @@ function normalize(value: unknown): string {
               .trim()
               .toLowerCase()
               .replace(/\s+/g, ' ')
-              .replace(/[【〔\[]/g, '(')
+              .replace(/[【〔[]/g, '(')
               .replace(/[】〕\]]/g, ')')
               .replace(/ *([()]) */g, '$1')
         : '';
